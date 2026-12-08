@@ -1,0 +1,1428 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RigOps BHA Tally | Engenharia de Perfuração</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            rig: {
+              bg: '#090d16',
+              panel: '#111827',
+              card: '#161f33',
+              border: '#26324b',
+              accent: '#f59e0b',
+              accentHover: '#d97706',
+              cyan: '#06b6d4',
+              emerald: '#10b981',
+              danger: '#ef4444',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Estilização industrial personalizada para barras de rolagem e impressão */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090d16;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #26324b;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #3b4c70;
+    }
+    input[type="number"]::-webkit-inner-spin-button,
+    input[type="number"]::-webkit-outer-spin-button {
+      opacity: 1;
+    }
+    @media print {
+      body {
+        background: #ffffff !important;
+        color: #000000 !important;
+      }
+      .no-print {
+        display: none !important;
+      }
+      .print-card {
+        background: #ffffff !important;
+        border: 1px solid #cccccc !important;
+        color: #000000 !important;
+        box-shadow: none !important;
+      }
+      input, select {
+        background: transparent !important;
+        color: #000000 !important;
+        border: none !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-rig-bg text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-amber-500/30 selection:text-amber-200">
+
+  <!-- Toast / Notificação Flutuante -->
+  <div id="toast" class="fixed bottom-5 right-5 z-50 hidden transform transition-all duration-300 translate-y-4 opacity-0 no-print">
+    <div class="bg-slate-900 border border-amber-500/60 text-slate-100 px-4 py-3 rounded-lg shadow-2xl flex items-center gap-3">
+      <span id="toast-icon" class="text-amber-400 font-bold">●</span>
+      <span id="toast-msg" class="text-sm font-medium">Operação concluída</span>
+    </div>
+  </div>
+
+  <!-- Modal de Confirmação Customizado -->
+  <div id="confirm-modal" class="fixed inset-0 z-50 hidden bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-rig-panel border border-rig-border rounded-xl max-w-md w-full p-6 shadow-2xl">
+      <h3 id="confirm-title" class="text-lg font-bold text-white mb-2">Confirmar Ação</h3>
+      <p id="confirm-desc" class="text-sm text-slate-300 mb-6">Tem certeza que deseja continuar?</p>
+      <div class="flex justify-end gap-3">
+        <button id="confirm-cancel" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-sm font-medium transition">Cancelar</button>
+        <button id="confirm-ok" class="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-semibold transition">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Catálogo API -->
+  <div id="catalog-modal" class="fixed inset-0 z-50 hidden bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 no-print">
+    <div class="bg-rig-panel border border-rig-border rounded-xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl">
+      <div class="p-4 sm:p-5 border-b border-rig-border flex items-center justify-between">
+        <div>
+          <h2 class="text-lg font-bold text-amber-400 flex items-center gap-2">
+            <span>⚙</span> Catálogo Rápido API — Ferramentas & Dimensões Padrão
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">Clique em qualquer item para inserir imediatamente no topo do BHA atual.</p>
+        </div>
+        <button onclick="closeCatalog()" class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-bold">✕</button>
+      </div>
+      <div class="p-4 border-b border-rig-border bg-rig-card/50 flex flex-wrap gap-2">
+        <button onclick="filterCatalog('ALL')" class="cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950" data-cat="ALL">Todos</button>
+        <button onclick="filterCatalog('BIT')" class="cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700" data-cat="BIT">Brocas (Bit)</button>
+        <button onclick="filterCatalog('DC')" class="cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700" data-cat="DC">Comandos (DC)</button>
+        <button onclick="filterCatalog('HWDP')" class="cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700" data-cat="HWDP">HWDP</button>
+        <button onclick="filterCatalog('MOTOR')" class="cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700" data-cat="MOTOR">Motor / MWD / Jar</button>
+        <button onclick="filterCatalog('STAB')" class="cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700" data-cat="STAB">Estabilizador / Sub</button>
+      </div>
+      <div id="catalog-list" class="p-4 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-3">
+        <!-- Preenchido via JS -->
+      </div>
+    </div>
+  </div>
+
+  <!-- Cabeçalho Industrial / RigOps HMI -->
+  <header class="bg-rig-panel border-b border-rig-border sticky top-0 z-30 shadow-lg print-card">
+    <div class="max-w-[1600px] mx-auto px-4 py-3">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Marca e Status -->
+        <div class="flex items-center justify-between">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-lg bg-amber-500/15 border border-amber-500/40 flex items-center justify-center text-amber-400 font-mono font-bold text-lg">
+              BHA
+            </div>
+            <div>
+              <div class="flex items-center gap-2">
+                <h1 class="text-base sm:text-lg font-bold tracking-tight text-white">RIGOPS <span class="text-amber-400">BHA TALLY</span></h1>
+                <span class="px-2 py-0.5 text-[10px] font-mono uppercase rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">Auto-Save</span>
+              </div>
+              <p class="text-xs text-slate-400">Engenharia de Perfuração • Controle Dimensional & Pescaria</p>
+            </div>
+          </div>
+          <button onclick="openCatalog()" class="lg:hidden px-3 py-2 rounded-lg bg-amber-500 text-slate-950 font-semibold text-xs shadow no-print">
+            + Catálogo API
+          </button>
+        </div>
+
+        <!-- Dados do Poço -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 flex-1 max-w-3xl">
+          <div class="bg-rig-bg/80 border border-rig-border rounded-lg px-2.5 py-1.5">
+            <label class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Poço / Well</label>
+            <input id="meta-well" type="text" value="7-BR-104D-BA" oninput="updateMeta()" class="w-full bg-transparent text-xs sm:text-sm font-mono font-semibold text-white focus:outline-none focus:text-amber-300" />
+          </div>
+          <div class="bg-rig-bg/80 border border-rig-border rounded-lg px-2.5 py-1.5">
+            <label class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Sonda / Rig</label>
+            <input id="meta-rig" type="text" value="SONDA-08 / NS-42" oninput="updateMeta()" class="w-full bg-transparent text-xs sm:text-sm font-mono font-semibold text-white focus:outline-none focus:text-amber-300" />
+          </div>
+          <div class="bg-rig-bg/80 border border-rig-border rounded-lg px-2.5 py-1.5">
+            <label class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Fase / Hole Size</label>
+            <input id="meta-phase" type="text" value='12 1/4" (BHA #03)' oninput="updateMeta()" class="w-full bg-transparent text-xs sm:text-sm font-mono font-semibold text-amber-400 focus:outline-none" />
+          </div>
+          <div class="bg-rig-bg/80 border border-rig-border rounded-lg px-2.5 py-1.5">
+            <label class="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Data / Turno</label>
+            <input id="meta-date" type="date" oninput="updateMeta()" class="w-full bg-transparent text-xs sm:text-sm font-mono font-semibold text-white focus:outline-none" />
+          </div>
+        </div>
+
+        <!-- Botões de Ação -->
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <button onclick="openCatalog()" class="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs transition shadow">
+            <span>⚙</span> Catálogo API
+          </button>
+          <button onclick="exportCSV()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-rig-border text-slate-200 text-xs font-semibold transition">
+            CSV
+          </button>
+          <button onclick="exportJSON()" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-rig-border text-slate-200 text-xs font-semibold transition">
+            Backup JSON
+          </button>
+          <label class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-rig-border text-slate-200 text-xs font-semibold transition cursor-pointer">
+            Importar
+            <input type="file" accept=".json" onchange="importJSON(event)" class="hidden" />
+          </label>
+          <button onclick="window.print()" class="px-3 py-2 rounded-lg bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 text-xs font-semibold transition">
+            Imprimir
+          </button>
+          <button onclick="confirmClearBHA()" class="px-3 py-2 rounded-lg bg-red-950/60 hover:bg-red-900/70 border border-red-500/40 text-red-300 text-xs font-semibold transition">
+            Limpar
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Conteúdo Principal -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto px-4 py-4 space-y-4">
+
+    <!-- Painel de Parâmetros de Poço & KPIs em Tempo Real -->
+    <section class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+      <!-- Parâmetros Operacionais (Inputs) -->
+      <div class="xl:col-span-4 bg-rig-panel border border-rig-border rounded-xl p-4 shadow-md print-card">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-2">
+            <span>◈</span> Parâmetros de Poço & Fluido
+          </h2>
+          <span id="bf-badge" class="text-xs font-mono px-2 py-0.5 rounded bg-cyan-950 text-cyan-300 border border-cyan-700/50">
+            BF: 0.850
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-2 gap-3">
+          <!-- Peso da Lama -->
+          <div class="bg-rig-card border border-rig-border rounded-lg p-2.5">
+            <div class="flex items-center justify-between mb-1">
+              <label class="text-[11px] text-slate-400 font-medium">Peso Lama (MW)</label>
+              <select id="mw-unit" onchange="changeMwUnit()" class="bg-slate-900 border border-slate-700 rounded text-[10px] font-mono px-1 py-0.5 text-amber-400">
+                <option value="ppg">ppg</option>
+                <option value="sg">sg (g/cm³)</option>
+              </select>
+            </div>
+            <input id="param-mw" type="number" step="0.1" value="9.8" oninput="recalculateAll()" class="w-full bg-rig-bg border border-rig-border rounded px-2 py-1 text-sm font-mono font-bold text-white focus:border-amber-500 focus:outline-none" />
+          </div>
+
+          <!-- Profundidade da Broca -->
+          <div class="bg-rig-card border border-rig-border rounded-lg p-2.5">
+            <label class="block text-[11px] text-slate-400 font-medium mb-1">Prof. Broca / Bit (m)</label>
+            <input id="param-bit-depth" type="number" step="0.1" value="1850.0" oninput="recalculateAll()" class="w-full bg-rig-bg border border-rig-border rounded px-2 py-1 text-sm font-mono font-bold text-cyan-300 focus:border-cyan-500 focus:outline-none" />
+          </div>
+
+          <!-- Sapata do Revestimento -->
+          <div class="bg-rig-card border border-rig-border rounded-lg p-2.5">
+            <label class="block text-[11px] text-slate-400 font-medium mb-1">Sapata Revest. (m)</label>
+            <input id="param-shoe-depth" type="number" step="0.1" value="1720.0" oninput="recalculateAll()" class="w-full bg-rig-bg border border-rig-border rounded px-2 py-1 text-sm font-mono font-bold text-white focus:border-amber-500 focus:outline-none" />
+          </div>
+
+          <!-- Comprimento Médio DP -->
+          <div class="bg-rig-card border border-rig-border rounded-lg p-2.5">
+            <label class="block text-[11px] text-slate-400 font-medium mb-1">Junta DP Média (m)</label>
+            <input id="param-dp-len" type="number" step="0.01" value="9.45" oninput="recalculateAll()" class="w-full bg-rig-bg border border-rig-border rounded px-2 py-1 text-sm font-mono font-bold text-white focus:border-amber-500 focus:outline-none" />
+          </div>
+
+          <!-- Unidade Pesc. Comp -->
+          <div class="bg-rig-card border border-rig-border rounded-lg p-2.5 col-span-2 sm:col-span-1 xl:col-span-2 flex items-center justify-between">
+            <div>
+              <span class="block text-[11px] text-slate-400 font-medium">Unid. Comp. Pescoço</span>
+              <span class="text-[10px] text-slate-500">Exibição na tabela</span>
+            </div>
+            <select id="fn-len-unit" onchange="recalculateAll()" class="bg-rig-bg border border-rig-border rounded-lg px-2.5 py-1.5 text-xs font-mono font-semibold text-amber-400">
+              <option value="m">Metros (m)</option>
+              <option value="in">Polegadas (pol)</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- Cards de Resumo Calculado -->
+      <div class="xl:col-span-8 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-3">
+        <!-- Comprimento Total BHA -->
+        <div class="bg-rig-panel border border-rig-border rounded-xl p-4 flex flex-col justify-between print-card">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400 uppercase">Comp. Total BHA</span>
+            <span class="text-amber-400 text-xs font-mono">Σ L</span>
+          </div>
+          <div class="my-1">
+            <span id="kpi-total-len" class="text-2xl sm:text-3xl font-mono font-bold text-white">0.00</span>
+            <span class="text-sm font-mono text-slate-400 ml-1">m</span>
+          </div>
+          <div class="text-xs text-slate-400 font-mono">
+            Topo BHA: <span id="kpi-top-depth" class="text-cyan-300 font-semibold">0.00 m</span>
+          </div>
+        </div>
+
+        <!-- Peso no Ar vs Peso Flutuado -->
+        <div class="bg-rig-panel border border-rig-border rounded-xl p-4 flex flex-col justify-between print-card">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400 uppercase">Peso Flutuado / Ar</span>
+            <span class="text-emerald-400 text-xs font-mono">W<sub>bouy</sub></span>
+          </div>
+          <div class="my-1">
+            <span id="kpi-buoy-klb" class="text-2xl sm:text-3xl font-mono font-bold text-emerald-400">0.0</span>
+            <span class="text-sm font-mono text-slate-400 ml-1">klb</span>
+            <span id="kpi-buoy-ton" class="text-xs font-mono text-slate-400 ml-1">(0.0 t)</span>
+          </div>
+          <div class="text-xs text-slate-400 font-mono">
+            No Ar: <span id="kpi-air-klb" class="text-slate-200 font-semibold">0.0 klb</span> (<span id="kpi-air-ton">0.0 t</span>)
+          </div>
+        </div>
+
+        <!-- Poço Aberto & Tubos DP -->
+        <div class="bg-rig-panel border border-rig-border rounded-xl p-4 flex flex-col justify-between print-card">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400 uppercase">BHA em Poço Aberto</span>
+            <span class="text-cyan-400 text-xs font-mono">OPEN HOLE</span>
+          </div>
+          <div class="my-1">
+            <span id="kpi-open-hole" class="text-2xl sm:text-3xl font-mono font-bold text-cyan-300">0.00</span>
+            <span class="text-sm font-mono text-slate-400 ml-1">m</span>
+          </div>
+          <div class="text-xs text-slate-400 font-mono">
+            Coluna DP: <span id="kpi-dp-len" class="text-amber-300 font-semibold">0.0 m</span> (~<span id="kpi-dp-joints">0</span> jts)
+          </div>
+        </div>
+
+        <!-- Volume Interno (Capacidade) -->
+        <div class="bg-rig-panel border border-rig-border rounded-xl p-4 flex flex-col justify-between print-card">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400 uppercase">Volume Interno BHA</span>
+            <span class="text-blue-400 text-xs font-mono">CAPACIDADE</span>
+          </div>
+          <div class="my-1">
+            <span id="kpi-int-bbl" class="text-2xl font-mono font-bold text-white">0.00</span>
+            <span class="text-sm font-mono text-slate-400 ml-1">bbl</span>
+          </div>
+          <div class="text-xs text-slate-400 font-mono">
+            Equivalente: <span id="kpi-int-liters" class="text-blue-300 font-semibold">0 L</span>
+          </div>
+        </div>
+
+        <!-- Volume Deslocado (Aço) -->
+        <div class="bg-rig-panel border border-rig-border rounded-xl p-4 flex flex-col justify-between print-card">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400 uppercase">Deslocamento (Aço)</span>
+            <span class="text-purple-400 text-xs font-mono">DISPLACEMENT</span>
+          </div>
+          <div class="my-1">
+            <span id="kpi-disp-bbl" class="text-2xl font-mono font-bold text-white">0.00</span>
+            <span class="text-sm font-mono text-slate-400 ml-1">bbl</span>
+          </div>
+          <div class="text-xs text-slate-400 font-mono">
+            Equivalente: <span id="kpi-disp-liters" class="text-purple-300 font-semibold">0 L</span>
+          </div>
+        </div>
+
+        <!-- Ferramentas Críticas (Distância da Broca) -->
+        <div class="bg-rig-panel border border-rig-border rounded-xl p-4 flex flex-col justify-between print-card">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-400 uppercase">Distância da Broca</span>
+            <span class="text-amber-400 text-xs font-mono">OFF-BOTTOM</span>
+          </div>
+          <div id="kpi-critical-tools" class="text-xs font-mono space-y-1 my-1 text-slate-300">
+            <div>Jar: <span class="text-amber-300 font-semibold">--</span></div>
+            <div>MWD/LWD: <span class="text-cyan-300 font-semibold">--</span></div>
+          </div>
+          <div class="text-[11px] text-slate-400 font-mono">
+            Total Peças/Juntas: <span id="kpi-total-joints" class="text-white font-semibold">0</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Layout Principal: Tabela Tally + Diagrama SVG -->
+    <section class="grid grid-cols-1 2xl:grid-cols-12 gap-4">
+
+      <!-- Coluna Esquerda / Principal: Barra de Adição Rápida + Tabela Tally -->
+      <div class="2xl:col-span-9 space-y-3">
+
+        <!-- Barra de Adição Rápida de Ferramentas -->
+        <div class="bg-rig-panel border border-rig-border rounded-xl p-3 shadow-md no-print">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              + Adicionar Componente ao Topo do BHA (Montagem de Baixo para Cima):
+            </span>
+            <span class="text-[11px] text-slate-500 hidden sm:inline">Valores editáveis diretamente na tabela</span>
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <button onclick="addQuickComponent('BIT')" class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 text-xs font-semibold transition">
+              + Broca (Bit)
+            </button>
+            <button onclick="addQuickComponent('MOTOR')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-rig-border text-slate-200 text-xs font-medium transition">
+              + Motor (PDM)
+            </button>
+            <button onclick="addQuickComponent('STAB')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-rig-border text-slate-200 text-xs font-medium transition">
+              + Estabilizador
+            </button>
+            <button onclick="addQuickComponent('NMDC')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-rig-border text-slate-200 text-xs font-medium transition">
+              + NMDC (Monel)
+            </button>
+            <button onclick="addQuickComponent('MWD')" class="px-2.5 py-1.5 rounded-lg bg-cyan-950/70 hover:bg-cyan-900/70 border border-cyan-500/40 text-cyan-300 text-xs font-medium transition">
+              + MWD / LWD
+            </button>
+            <button onclick="addQuickComponent('DC')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-rig-border text-slate-200 text-xs font-medium transition">
+              + Comando (DC)
+            </button>
+            <button onclick="addQuickComponent('JAR')" class="px-2.5 py-1.5 rounded-lg bg-red-950/60 hover:bg-red-900/60 border border-red-500/40 text-red-300 text-xs font-medium transition">
+              + Drilling Jar
+            </button>
+            <button onclick="addQuickComponent('HWDP')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-rig-border text-slate-200 text-xs font-medium transition">
+              + HWDP
+            </button>
+            <button onclick="addQuickComponent('SUB')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-rig-border text-slate-200 text-xs font-medium transition">
+              + Sub / XO
+            </button>
+            <button onclick="addQuickComponent('REAMER')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-rig-border text-slate-200 text-xs font-medium transition">
+              + Alargador
+            </button>
+            <button onclick="addQuickComponent('CUSTOM')" class="px-2.5 py-1.5 rounded-lg bg-emerald-950/60 hover:bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 text-xs font-semibold transition">
+              + Customizado
+            </button>
+          </div>
+        </div>
+
+        <!-- Tabela Interativa do Tally -->
+        <div class="bg-rig-panel border border-rig-border rounded-xl shadow-lg overflow-hidden print-card">
+          <div class="px-4 py-3 border-b border-rig-border flex flex-wrap items-center justify-between gap-2 bg-rig-card/60">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-bold text-white uppercase tracking-wide">Planilha de Tally BHA</h2>
+              <span class="text-xs text-slate-400">(Ordenado de Baixo p/ Cima: Broca → Topo)</span>
+            </div>
+            <div class="flex items-center gap-3 text-[11px] font-mono text-slate-400">
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-amber-500/40 border border-amber-400 inline-block"></span> Pescoço de Pescaria</span>
+              <span class="flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-cyan-500/40 border border-cyan-400 inline-block"></span> Prof. no Poço</span>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse min-w-[1150px]">
+              <thead>
+                <tr class="bg-rig-bg/90 border-b border-rig-border text-[10px] font-mono uppercase tracking-wider text-slate-400">
+                  <th class="py-2.5 px-2 text-center w-10">#</th>
+                  <th class="py-2.5 px-2 min-w-[185px]">Descrição / Ferramenta</th>
+                  <th class="py-2.5 px-2 text-center w-16">Qtd</th>
+                  <th class="py-2.5 px-2 text-right w-20" title="Diâmetro Externo em polegadas">OD (pol)</th>
+                  <th class="py-2.5 px-2 text-right w-20" title="Diâmetro Interno em polegadas">ID (pol)</th>
+                  <th class="py-2.5 px-2 text-right w-24 text-amber-400" title="Fishing Neck OD em polegadas">Pesc. OD (pol)</th>
+                  <th id="th-fn-len" class="py-2.5 px-2 text-right w-24 text-amber-400" title="Comprimento do Pescoço de Pescaria">Pesc. Comp (m)</th>
+                  <th class="py-2.5 px-2 min-w-[130px]">Conexões (Topo x Base)</th>
+                  <th class="py-2.5 px-2 text-right w-24">Comp. Unit (m)</th>
+                  <th class="py-2.5 px-2 text-right w-24 bg-slate-900/50">Comp. Total (m)</th>
+                  <th class="py-2.5 px-2 text-right w-28 bg-slate-900/50 text-emerald-300" title="Distância acumulada da broca até o topo deste componente">Acum. Broca (m)</th>
+                  <th class="py-2.5 px-2 text-right w-28 bg-slate-900/50 text-cyan-300" title="Profundidade medida (MD) do topo do componente no poço">Prof. Topo (m)</th>
+                  <th class="py-2.5 px-2 text-center w-24 no-print">Ações</th>
+                </tr>
+              </thead>
+              <tbody id="bha-tbody" class="divide-y divide-rig-border/60 text-xs font-mono">
+                <!-- Linhas geradas dinamicamente via JS -->
+              </tbody>
+              <tfoot class="bg-rig-bg border-t-2 border-amber-500/40 font-mono text-xs font-bold">
+                <tr>
+                  <td colspan="2" class="py-3 px-3 text-amber-400 uppercase">Total Geral do BHA</td>
+                  <td id="tfoot-qty" class="py-3 px-2 text-center text-white">0</td>
+                  <td colspan="6" class="py-3 px-2 text-right text-slate-400 font-normal">
+                    Peso Unitário Médio: <span id="tfoot-avg-weight" class="text-slate-200 font-semibold">0.0 lb/ft</span>
+                  </td>
+                  <td id="tfoot-total-len" class="py-3 px-2 text-right text-amber-400 text-sm">0.00 m</td>
+                  <td id="tfoot-cum-len" class="py-3 px-2 text-right text-emerald-300">0.00 m</td>
+                  <td id="tfoot-top-md" class="py-3 px-2 text-right text-cyan-300">0.00 m</td>
+                  <td class="no-print"></td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Coluna Direita: Diagrama Esquemático Dinâmico SVG -->
+      <div class="2xl:col-span-3 bg-rig-panel border border-rig-border rounded-xl p-4 shadow-lg flex flex-col print-card">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <h2 class="text-xs font-bold uppercase tracking-wider text-amber-400">Esquema Dimensional BHA</h2>
+            <p class="text-[11px] text-slate-400">Proporcional ao OD & Pescoço de Pescaria</p>
+          </div>
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300 border border-rig-border">SVG LIVE</span>
+        </div>
+
+        <!-- Painel de Inspeção do Item Selecionado no Diagrama -->
+        <div id="svg-inspector" class="mb-3 p-2.5 rounded-lg bg-rig-bg border border-rig-border text-xs font-mono">
+          <div class="text-slate-400 text-[11px]">Clique ou passe o mouse sobre uma peça no desenho para inspecionar cotas:</div>
+          <div id="inspector-content" class="mt-1 text-amber-300 font-semibold">Nenhum item selecionado</div>
+        </div>
+
+        <!-- Container SVG Responsivo -->
+        <div class="flex-1 bg-rig-bg border border-rig-border rounded-xl p-2 flex items-center justify-center min-h-[460px] overflow-hidden relative">
+          <svg id="bha-svg" viewBox="0 0 320 560" class="w-full h-full max-h-[640px] select-none"></svg>
+        </div>
+
+        <!-- Legenda do Diagrama -->
+        <div class="mt-3 grid grid-cols-2 gap-2 text-[11px] text-slate-400 font-mono">
+          <div class="flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-sm bg-amber-500 inline-block"></span>
+            <span>Pescoço Pescaria</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-sm bg-cyan-500 inline-block"></span>
+            <span>Estab. / Alargador</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-sm bg-slate-500 inline-block"></span>
+            <span>Corpo / Comando</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="w-3 h-3 rounded-sm border border-dashed border-cyan-400 inline-block"></span>
+            <span>Sapata Revest.</span>
+          </div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <!-- Rodapé Técnico -->
+  <footer class="bg-rig-panel border-t border-rig-border py-3 px-4 mt-6 text-xs text-slate-400 print-card">
+    <div class="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 font-mono">
+      <div>Fórmulas API: Capacidade (bbl/m) = ID² × 0.003185 | Desloc. Aço = (OD² - ID²) × 0.003185 | BF = 1 - (MW_ppg / 65.5)</div>
+      <div class="text-slate-500">RigOps BHA Tally • Armazenamento Local Offline Ativo</div>
+    </div>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // 1. ESTADO GLOBAL E CATÁLOGO PADRÃO API
+    // =========================================================================
+    const STORAGE_KEY = 'rigops_bha_tally_v1';
+
+    const API_CATALOG = [
+      // Brocas
+      { category: 'BIT', type: 'BIT', name: 'Broca PDC 12 1/4" (6 Lâminas)', qty: 1, od: 12.250, id: 2.250, fnOd: 8.250, fnLenM: 0.25, conn: '6 5/8" REG Pin', unitLen: 0.35 },
+      { category: 'BIT', type: 'BIT', name: 'Broca PDC 8 1/2" (5 Lâminas)', qty: 1, od: 8.500, id: 1.750, fnOd: 6.500, fnLenM: 0.22, conn: '4 1/2" REG Pin', unitLen: 0.30 },
+      { category: 'BIT', type: 'BIT', name: 'Broca Tricônica 17 1/2" IADC 115', qty: 1, od: 17.500, id: 3.000, fnOd: 9.500, fnLenM: 0.30, conn: '7 5/8" REG Pin', unitLen: 0.45 },
+      { category: 'BIT', type: 'BIT', name: 'Broca PDC 6 1/8"', qty: 1, od: 6.125, id: 1.250, fnOd: 4.750, fnLenM: 0.20, conn: '3 1/2" REG Pin', unitLen: 0.25 },
+      // Comandos (Drill Collars)
+      { category: 'DC', type: 'DC', name: 'Comando Espiralado 9 1/2" DC', qty: 3, od: 9.500, id: 3.000, fnOd: 9.500, fnLenM: 0.65, conn: '7 5/8" REG Box x Pin', unitLen: 9.35 },
+      { category: 'DC', type: 'DC', name: 'Comando Espiralado 8" DC', qty: 6, od: 8.000, id: 2.813, fnOd: 8.000, fnLenM: 0.60, conn: '6 5/8" REG Box x Pin', unitLen: 9.40 },
+      { category: 'DC', type: 'DC', name: 'Comando Espiralado 6 1/2" DC', qty: 9, od: 6.500, id: 2.813, fnOd: 6.500, fnLenM: 0.55, conn: '4" IF (NC46) Box x Pin', unitLen: 9.45 },
+      { category: 'DC', type: 'DC', name: 'Comando Liso 4 3/4" DC', qty: 12, od: 4.750, id: 2.250, fnOd: 4.750, fnLenM: 0.50, conn: '3 1/2" IF (NC38) Box x Pin', unitLen: 9.30 },
+      { category: 'DC', type: 'NMDC', name: 'NMDC (Monel) 8" Não-Magnético', qty: 1, od: 8.000, id: 2.813, fnOd: 8.000, fnLenM: 0.60, conn: '6 5/8" REG Box x Pin', unitLen: 9.38 },
+      { category: 'DC', type: 'NMDC', name: 'NMDC (Monel) 6 1/2" Não-Magnético', qty: 1, od: 6.500, id: 2.813, fnOd: 6.500, fnLenM: 0.55, conn: '4" IF Box x Pin', unitLen: 9.42 },
+      // HWDP
+      { category: 'HWDP', type: 'HWDP', name: 'HWDP 5" (Tubo Pesado)', qty: 15, od: 6.625, id: 3.000, fnOd: 6.625, fnLenM: 0.70, conn: '4 1/2" IF (NC50) Box x Pin', unitLen: 9.35 },
+      { category: 'HWDP', type: 'HWDP', name: 'HWDP 3 1/2" (Tubo Pesado)', qty: 12, od: 4.750, id: 2.063, fnOd: 4.750, fnLenM: 0.65, conn: '3 1/2" IF (NC38) Box x Pin', unitLen: 9.30 },
+      // Motor / MWD / Jar
+      { category: 'MOTOR', type: 'MOTOR', name: 'Motor de Fundo PDM 8" (7/8 Lobe)', qty: 1, od: 8.000, id: 3.250, fnOd: 8.000, fnLenM: 0.55, conn: '6 5/8" REG Box x Box', unitLen: 8.45 },
+      { category: 'MOTOR', type: 'MOTOR', name: 'Motor de Fundo PDM 6 3/4" (6/7 Lobe)', qty: 1, od: 6.750, id: 2.750, fnOd: 6.750, fnLenM: 0.50, conn: '4 1/2" IF Box x 4 1/2" REG Box', unitLen: 7.90 },
+      { category: 'MOTOR', type: 'MWD', name: 'Colar MWD / LWD Direcional 8"', qty: 1, od: 8.000, id: 2.813, fnOd: 8.000, fnLenM: 0.60, conn: '6 5/8" REG Box x Pin', unitLen: 8.80 },
+      { category: 'MOTOR', type: 'MWD', name: 'Colar MWD / LWD Direcional 6 1/2"', qty: 1, od: 6.500, id: 2.500, fnOd: 6.500, fnLenM: 0.55, conn: '4" IF Box x Pin', unitLen: 8.60 },
+      { category: 'MOTOR', type: 'JAR', name: 'Drilling Jar Hidráulico 8"', qty: 1, od: 8.000, id: 2.750, fnOd: 8.000, fnLenM: 0.65, conn: '6 5/8" REG Box x Pin', unitLen: 9.85 },
+      { category: 'MOTOR', type: 'JAR', name: 'Drilling Jar Hidráulico 6 1/2"', qty: 1, od: 6.500, id: 2.250, fnOd: 6.500, fnLenM: 0.60, conn: '4" IF Box x Pin', unitLen: 9.50 },
+      // Estabilizadores & Subs
+      { category: 'STAB', type: 'STAB', name: 'Estabilizador Integral 12 1/4" (Corpo 8")', qty: 1, od: 12.250, id: 2.813, fnOd: 8.000, fnLenM: 0.55, conn: '6 5/8" REG Box x Pin', unitLen: 1.85 },
+      { category: 'STAB', type: 'STAB', name: 'Estabilizador Integral 8 1/2" (Corpo 6 1/2")', qty: 1, od: 8.500, id: 2.500, fnOd: 6.500, fnLenM: 0.50, conn: '4" IF Box x Pin', unitLen: 1.65 },
+      { category: 'STAB', type: 'SUB', name: 'Float Sub / Válvula de Retenção 8"', qty: 1, od: 8.000, id: 2.813, fnOd: 8.000, fnLenM: 0.45, conn: '6 5/8" REG Box x Pin', unitLen: 0.95 },
+      { category: 'STAB', type: 'SUB', name: 'Crossover Sub (XO) 6 5/8" REG x 4 1/2" IF', qty: 1, od: 8.000, id: 2.813, fnOd: 7.250, fnLenM: 0.45, conn: '4 1/2" IF Box x 6 5/8" REG Pin', unitLen: 0.90 },
+      { category: 'STAB', type: 'REAMER', name: 'Roller Reamer 12 1/4" (Alargador)', qty: 1, od: 12.250, id: 2.813, fnOd: 8.000, fnLenM: 0.55, conn: '6 5/8" REG Box x Pin', unitLen: 2.10 },
+    ];
+
+    const QUICK_PRESETS = {
+      BIT:    { type: 'BIT',    name: 'Broca PDC 12 1/4"',               qty: 1, od: 12.250, id: 2.250, fnOd: 8.250, fnLenM: 0.25, conn: '6 5/8" REG Pin',               unitLen: 0.35 },
+      MOTOR:  { type: 'MOTOR',  name: 'Motor de Fundo PDM 8"',           qty: 1, od: 8.000,  id: 3.250, fnOd: 8.000, fnLenM: 0.55, conn: '6 5/8" REG Box x Box',         unitLen: 8.45 },
+      STAB:   { type: 'STAB',   name: 'Estabilizador Integral 12 1/4"',  qty: 1, od: 12.250, id: 2.813, fnOd: 8.000, fnLenM: 0.55, conn: '6 5/8" REG Box x Pin',         unitLen: 1.85 },
+      NMDC:   { type: 'NMDC',   name: 'NMDC (Monel) 8"',                 qty: 1, od: 8.000,  id: 2.813, fnOd: 8.000, fnLenM: 0.60, conn: '6 5/8" REG Box x Pin',         unitLen: 9.38 },
+      MWD:    { type: 'MWD',    name: 'Colar MWD / LWD 8"',              qty: 1, od: 8.000,  id: 2.813, fnOd: 8.000, fnLenM: 0.60, conn: '6 5/8" REG Box x Pin',         unitLen: 8.80 },
+      DC:     { type: 'DC',     name: 'Comando Espiralado 8" DC',        qty: 3, od: 8.000,  id: 2.813, fnOd: 8.000, fnLenM: 0.60, conn: '6 5/8" REG Box x Pin',         unitLen: 9.40 },
+      JAR:    { type: 'JAR',    name: 'Drilling Jar Hidráulico 8"',      qty: 1, od: 8.000,  id: 2.750, fnOd: 8.000, fnLenM: 0.65, conn: '6 5/8" REG Box x Pin',         unitLen: 9.85 },
+      HWDP:   { type: 'HWDP',   name: 'HWDP 5" (Tubo Pesado)',           qty: 12, od: 6.625, id: 3.000, fnOd: 6.625, fnLenM: 0.70, conn: '4 1/2" IF Box x Pin',          unitLen: 9.35 },
+      SUB:    { type: 'SUB',    name: 'Crossover Sub (XO)',              qty: 1, od: 8.000,  id: 2.813, fnOd: 7.250, fnLenM: 0.45, conn: '4 1/2" IF Box x 6 5/8" REG Pin', unitLen: 0.90 },
+      REAMER: { type: 'REAMER', name: 'Alargador / Roller Reamer 12 1/4"', qty: 1, od: 12.250, id: 2.813, fnOd: 8.000, fnLenM: 0.55, conn: '6 5/8" REG Box x Pin',       unitLen: 2.10 },
+      CUSTOM: { type: 'CUSTOM', name: 'Ferramenta Customizada',          qty: 1, od: 8.000,  id: 2.813, fnOd: 7.500, fnLenM: 0.50, conn: '6 5/8" REG Box x Pin',         unitLen: 3.00 },
+    };
+
+    // Exemplo inicial realista de BHA 12 1/4" direcional
+    function getDefaultState() {
+      const today = new Date().toISOString().split('T')[0];
+      return {
+        meta: {
+          well: '7-BR-104D-BA',
+          rig: 'SONDA-08 / NS-42',
+          phase: '12 1/4" (BHA #03)',
+          date: today
+        },
+        params: {
+          mw: 9.8,
+          mwUnit: 'ppg',
+          bitDepth: 1850.0,
+          shoeDepth: 1720.0,
+          dpLen: 9.45,
+          fnLenUnit: 'm'
+        },
+        items: [
+          { id: uid(), type: 'BIT',   name: 'Broca PDC 12 1/4" (6 Lâminas)',       qty: 1,  od: 12.250, id: 2.250, fnOd: 8.250, fnLenM: 0.25, conn: '6 5/8" REG Pin',               unitLen: 0.35 },
+          { id: uid(), type: 'MOTOR', name: 'Motor de Fundo PDM 8" (Bend 1.5°)',   qty: 1,  od: 8.000,  id: 3.250, fnOd: 8.000, fnLenM: 0.55, conn: '6 5/8" REG Box x Box',         unitLen: 8.45 },
+          { id: uid(), type: 'STAB',  name: 'Estabilizador Integral 12 1/8"',      qty: 1,  od: 12.125, id: 2.813, fnOd: 8.000, fnLenM: 0.55, conn: '6 5/8" REG Box x Pin',         unitLen: 1.85 },
+          { id: uid(), type: 'SUB',   name: 'Float Sub / Válvula Retenção 8"',     qty: 1,  od: 8.000,  id: 2.813, fnOd: 8.000, fnLenM: 0.45, conn: '6 5/8" REG Box x Pin',         unitLen: 0.95 },
+          { id: uid(), type: 'MWD',   name: 'Colar MWD / LWD Direcional 8"',       qty: 1,  od: 8.000,  id: 2.813, fnOd: 8.000, fnLenM: 0.60, conn: '6 5/8" REG Box x Pin',         unitLen: 8.80 },
+          { id: uid(), type: 'NMDC',  name: 'NMDC (Monel) 8" Não-Magnético',       qty: 1,  od: 8.000,  id: 2.813, fnOd: 8.000, fnLenM: 0.60, conn: '6 5/8" REG Box x Pin',         unitLen: 9.38 },
+          { id: uid(), type: 'DC',    name: 'Comandos Espiralados 8" DC',          qty: 6,  od: 8.000,  id: 2.813, fnOd: 8.000, fnLenM: 0.60, conn: '6 5/8" REG Box x Pin',         unitLen: 9.40 },
+          { id: uid(), type: 'JAR',   name: 'Drilling Jar Hidráulico 8"',          qty: 1,  od: 8.000,  id: 2.750, fnOd: 8.000, fnLenM: 0.65, conn: '6 5/8" REG Box x Pin',         unitLen: 9.85 },
+          { id: uid(), type: 'DC',    name: 'Comandos Espiralados 8" DC (Acima Jar)', qty: 2, od: 8.000, id: 2.813, fnOd: 8.000, fnLenM: 0.60, conn: '6 5/8" REG Box x Pin',         unitLen: 9.40 },
+          { id: uid(), type: 'SUB',   name: 'Crossover Sub (XO) 6 5/8" x 4 1/2" IF', qty: 1, od: 8.000, id: 2.813, fnOd: 7.250, fnLenM: 0.45, conn: '4 1/2" IF Box x 6 5/8" REG Pin', unitLen: 0.90 },
+          { id: uid(), type: 'HWDP',  name: 'HWDP 5" (Tubo Pesado)',               qty: 15, od: 6.625,  id: 3.000, fnOd: 6.625, fnLenM: 0.70, conn: '4 1/2" IF Box x Pin',          unitLen: 9.35 },
+        ]
+      };
+    }
+
+    let appState = loadState();
+    let selectedItemId = null;
+
+    function uid() {
+      return 'item_' + Math.random().toString(36).substring(2, 9) + Date.now().toString(36);
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.items)) {
+            return parsed;
+          }
+        }
+      } catch (e) {
+        console.error('Erro ao ler localStorage:', e);
+      }
+      return getDefaultState();
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        console.error('Erro ao salvar no localStorage:', e);
+      }
+    }
+
+    // =========================================================================
+    // 2. SINCRONIZAÇÃO DE INPUTS & CÁLCULOS DE ENGENHARIA
+    // =========================================================================
+    function syncUIFromState() {
+      document.getElementById('meta-well').value = appState.meta.well || '';
+      document.getElementById('meta-rig').value = appState.meta.rig || '';
+      document.getElementById('meta-phase').value = appState.meta.phase || '';
+      document.getElementById('meta-date').value = appState.meta.date || '';
+
+      document.getElementById('param-mw').value = appState.params.mw;
+      document.getElementById('mw-unit').value = appState.params.mwUnit;
+      document.getElementById('param-bit-depth').value = appState.params.bitDepth;
+      document.getElementById('param-shoe-depth').value = appState.params.shoeDepth;
+      document.getElementById('param-dp-len').value = appState.params.dpLen;
+      document.getElementById('fn-len-unit').value = appState.params.fnLenUnit || 'm';
+    }
+
+    function updateMeta() {
+      appState.meta.well = document.getElementById('meta-well').value;
+      appState.meta.rig = document.getElementById('meta-rig').value;
+      appState.meta.phase = document.getElementById('meta-phase').value;
+      appState.meta.date = document.getElementById('meta-date').value;
+      saveState();
+    }
+
+    function changeMwUnit() {
+      const newUnit = document.getElementById('mw-unit').value;
+      const oldUnit = appState.params.mwUnit;
+      let val = parseFloat(document.getElementById('param-mw').value) || 0;
+      if (oldUnit === 'ppg' && newUnit === 'sg') {
+        val = +(val / 8.33).toFixed(2);
+      } else if (oldUnit === 'sg' && newUnit === 'ppg') {
+        val = +(val * 8.33).toFixed(1);
+      }
+      appState.params.mwUnit = newUnit;
+      appState.params.mw = val;
+      document.getElementById('param-mw').value = val;
+      recalculateAll();
+    }
+
+    /**
+     * Fórmulas de Engenharia de Perfuração:
+     * - Capacidade (bbl/ft) = ID^2 / 1029.4  => em metros: (ID^2 / 1029.4) * 3.28084 = ID^2 * 0.0031871
+     * - Deslocamento aço (bbl/m) = (OD^2 - ID^2) * 0.0031871
+     * - Peso linear aço (lb/ft) = 2.67 * (OD^2 - ID^2)  (densidade aço 490 lb/ft³ = 7.85 g/cm³)
+     * - 1 bbl = 158.987 litros
+     * - 1 m = 3.28084 ft
+     * - 1 klb = 0.453592 toneladas métricas
+     */
+    function computeMetrics() {
+      const mwRaw = parseFloat(document.getElementById('param-mw').value) || 0;
+      const mwUnit = document.getElementById('mw-unit').value;
+      const mwPpg = mwUnit === 'sg' ? mwRaw * 8.33 : mwRaw;
+      const bf = Math.max(0, 1 - (mwPpg / 65.5));
+
+      const bitDepth = parseFloat(document.getElementById('param-bit-depth').value) || 0;
+      const shoeDepth = parseFloat(document.getElementById('param-shoe-depth').value) || 0;
+      const dpLen = Math.max(0.1, parseFloat(document.getElementById('param-dp-len').value) || 9.45);
+      const fnLenUnit = document.getElementById('fn-len-unit').value;
+
+      appState.params = { mw: mwRaw, mwUnit, bitDepth, shoeDepth, dpLen, fnLenUnit };
+
+      let cumFromBit = 0;
+      let totalAirLbs = 0;
+      let totalIntBbl = 0;
+      let totalDispBbl = 0;
+      let totalJoints = 0;
+      let totalFeet = 0;
+
+      const criticalPositions = [];
+
+      const computedItems = appState.items.map((item, idx) => {
+        const qty = Math.max(1, parseInt(item.qty) || 1);
+        const od = Math.max(0, parseFloat(item.od) || 0);
+        const id = Math.max(0, Math.min(od, parseFloat(item.id) || 0));
+        const fnOd = Math.max(0, parseFloat(item.fnOd) || 0);
+        const fnLenM = Math.max(0, parseFloat(item.fnLenM) || 0);
+        const unitLen = Math.max(0, parseFloat(item.unitLen) || 0);
+
+        const totalLen = qty * unitLen;
+        const bottomFromBit = cumFromBit;
+        cumFromBit += totalLen;
+        const topFromBit = cumFromBit;
+
+        // Profundidade Medida (MD) no poço (do fundo para cima)
+        const bottomMD = bitDepth - bottomFromBit;
+        const topMD = bitDepth - topFromBit;
+
+        // Cálculos volumétricos e de massa
+        const lenFt = totalLen * 3.28084;
+        const capBblPerFt = (id * id) / 1029.4;
+        const dispBblPerFt = ((od * od) - (id * id)) / 1029.4;
+        // Para estabilizadores/brocas, o OD das lâminas é maior que o corpo; ajustamos peso usando média ponderada corpo/pescoço
+        const effectiveOdForWeight = (item.type === 'STAB' || item.type === 'REAMER' || item.type === 'BIT')
+          ? ((fnOd > 0 ? fnOd : od * 0.72) * 0.85 + od * 0.15)
+          : od;
+        const weightLbPerFt = Math.max(0, 2.67 * ((effectiveOdForWeight * effectiveOdForWeight) - (id * id)));
+
+        const itemIntBbl = capBblPerFt * lenFt;
+        const itemDispBbl = dispBblPerFt * lenFt;
+        const itemAirLbs = weightLbPerFt * lenFt;
+
+        totalIntBbl += itemIntBbl;
+        totalDispBbl += itemDispBbl;
+        totalAirLbs += itemAirLbs;
+        totalJoints += qty;
+        totalFeet += lenFt;
+
+        // Registrar ferramentas críticas (Jar, MWD, Motor, Estabilizador)
+        if (['JAR', 'MWD', 'MOTOR', 'STAB'].includes(item.type)) {
+          criticalPositions.push({
+            type: item.type,
+            name: item.name,
+            bottomFromBit,
+            topFromBit
+          });
+        }
+
+        return {
+          ...item,
+          index: idx + 1,
+          qty,
+          od,
+          id,
+          fnOd,
+          fnLenM,
+          unitLen,
+          totalLen,
+          bottomFromBit,
+          topFromBit,
+          bottomMD,
+          topMD,
+          itemAirLbs
+        };
+      });
+
+      const totalLen = cumFromBit;
+      const topBhaMD = bitDepth - totalLen;
+
+      // Peso no ar e flutuado
+      const airKlb = totalAirLbs / 1000;
+      const airTon = totalAirLbs * 0.000453592;
+      const buoyKlb = airKlb * bf;
+      const buoyTon = airTon * bf;
+
+      // Volumes em Litros
+      const intLiters = totalIntBbl * 158.987;
+      const dispLiters = totalDispBbl * 158.987;
+
+      // Simulação Poço Aberto vs Revestido
+      let openHoleBha = 0;
+      if (bitDepth > shoeDepth) {
+        const bhaTopClamped = Math.max(topBhaMD, shoeDepth);
+        openHoleBha = Math.max(0, bitDepth - bhaTopClamped);
+      }
+      const dpLenNeeded = Math.max(0, topBhaMD);
+      const dpJointsNeeded = Math.ceil(dpLenNeeded / dpLen);
+      const avgWeightLbFt = totalFeet > 0 ? (totalAirLbs / totalFeet) : 0;
+
+      return {
+        bf,
+        computedItems,
+        totalLen,
+        topBhaMD,
+        airKlb,
+        airTon,
+        buoyKlb,
+        buoyTon,
+        totalIntBbl,
+        intLiters,
+        totalDispBbl,
+        dispLiters,
+        openHoleBha,
+        dpLenNeeded,
+        dpJointsNeeded,
+        totalJoints,
+        avgWeightLbFt,
+        criticalPositions,
+        shoeDepth,
+        bitDepth,
+        fnLenUnit
+      };
+    }
+
+    function recalculateAll() {
+      const data = computeMetrics();
+      saveState();
+
+      // Atualizar KPIs
+      document.getElementById('bf-badge').textContent = `BF: ${data.bf.toFixed(3)}`;
+      document.getElementById('kpi-total-len').textContent = data.totalLen.toFixed(2);
+      document.getElementById('kpi-top-depth').textContent = `${data.topBhaMD.toFixed(2)} m`;
+
+      document.getElementById('kpi-buoy-klb').textContent = data.buoyKlb.toFixed(1);
+      document.getElementById('kpi-buoy-ton').textContent = `(${data.buoyTon.toFixed(1)} t)`;
+      document.getElementById('kpi-air-klb').textContent = `${data.airKlb.toFixed(1)} klb`;
+      document.getElementById('kpi-air-ton').textContent = `${data.airTon.toFixed(1)} t`;
+
+      document.getElementById('kpi-open-hole').textContent = data.openHoleBha.toFixed(2);
+      document.getElementById('kpi-dp-len').textContent = `${data.dpLenNeeded.toFixed(1)} m`;
+      document.getElementById('kpi-dp-joints').textContent = data.dpJointsNeeded;
+
+      document.getElementById('kpi-int-bbl').textContent = data.totalIntBbl.toFixed(2);
+      document.getElementById('kpi-int-liters').textContent = `${Math.round(data.intLiters).toLocaleString('pt-BR')} L`;
+
+      document.getElementById('kpi-disp-bbl').textContent = data.totalDispBbl.toFixed(2);
+      document.getElementById('kpi-disp-liters').textContent = `${Math.round(data.dispLiters).toLocaleString('pt-BR')} L`;
+
+      document.getElementById('kpi-total-joints').textContent = data.totalJoints;
+
+      // Ferramentas críticas
+      const critEl = document.getElementById('kpi-critical-tools');
+      if (data.criticalPositions.length === 0) {
+        critEl.innerHTML = `<div class="text-slate-500">Nenhuma ferramenta especial no BHA</div>`;
+      } else {
+        critEl.innerHTML = data.criticalPositions.slice(0, 3).map(c => {
+          const label = c.type === 'JAR' ? 'Jar' : c.type === 'MWD' ? 'MWD' : c.type === 'MOTOR' ? 'Motor' : 'Estab.';
+          return `<div class="truncate">${label}: <span class="text-amber-300 font-semibold">${c.bottomFromBit.toFixed(2)}m</span> <span class="text-slate-500">(${c.name})</span></div>`;
+        }).join('');
+      }
+
+      // Cabeçalho unidade pescoço
+      document.getElementById('th-fn-len').textContent = data.fnLenUnit === 'in' ? 'Pesc. Comp (pol)' : 'Pesc. Comp (m)';
+
+      // Rodapé tabela
+      document.getElementById('tfoot-qty').textContent = data.totalJoints;
+      document.getElementById('tfoot-avg-weight').textContent = `${data.avgWeightLbFt.toFixed(1)} lb/ft`;
+      document.getElementById('tfoot-total-len').textContent = `${data.totalLen.toFixed(2)} m`;
+      document.getElementById('tfoot-cum-len').textContent = `${data.totalLen.toFixed(2)} m`;
+      document.getElementById('tfoot-top-md').textContent = `${data.topBhaMD.toFixed(2)} m`;
+
+      renderTable(data);
+      renderSVG(data);
+    }
+
+    // =========================================================================
+    // 3. RENDERIZAÇÃO DA TABELA INTERATIVA
+    // =========================================================================
+    function getTypeBadge(type) {
+      const map = {
+        BIT:    'bg-amber-500/20 text-amber-300 border-amber-500/40',
+        MOTOR:  'bg-purple-500/20 text-purple-300 border-purple-500/40',
+        STAB:   'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+        REAMER: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40',
+        MWD:    'bg-blue-500/20 text-blue-300 border-blue-500/40',
+        NMDC:   'bg-indigo-500/20 text-indigo-300 border-indigo-500/40',
+        JAR:    'bg-red-500/20 text-red-300 border-red-500/40',
+        DC:     'bg-slate-700/60 text-slate-200 border-slate-600',
+        HWDP:   'bg-emerald-500/20 text-emerald-300 border-emerald-500/40',
+        SUB:    'bg-orange-500/20 text-orange-300 border-orange-500/40',
+        CUSTOM: 'bg-slate-700/60 text-slate-300 border-slate-600',
+      };
+      return map[type] || map.CUSTOM;
+    }
+
+    function renderTable(data) {
+      const tbody = document.getElementById('bha-tbody');
+      if (data.computedItems.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="13" class="py-10 text-center text-slate-400 font-sans">
+              Nenhum componente no BHA. Use os botões acima ou o <strong class="text-amber-400">Catálogo API</strong> para iniciar a montagem pela broca.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = data.computedItems.map((item, idx) => {
+        const isSelected = item.id === selectedItemId;
+        const inOpenHole = item.bottomMD > data.shoeDepth;
+        const fnLenDisplay = data.fnLenUnit === 'in' ? +(item.fnLenM * 39.3701).toFixed(1) : +item.fnLenM.toFixed(2);
+        const fnOdWarning = item.fnOd > item.od && item.od > 0;
+
+        return `
+          <tr onclick="selectItem('${item.id}')" class="transition-colors ${isSelected ? 'bg-amber-500/10' : 'hover:bg-slate-800/40'}">
+            <!-- # -->
+            <td class="py-1.5 px-2 text-center font-bold text-slate-400">
+              ${item.index}
+            </td>
+
+            <!-- Descrição / Tipo -->
+            <td class="py-1.5 px-2">
+              <div class="flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 text-[9px] font-bold rounded border ${getTypeBadge(item.type)}">${item.type}</span>
+                <input type="text" value="${escapeHtml(item.name)}"
+                  onchange="updateItemField('${item.id}', 'name', this.value)"
+                  class="w-full bg-transparent hover:bg-rig-bg focus:bg-rig-bg border border-transparent focus:border-amber-500 rounded px-1.5 py-1 text-slate-100 font-sans font-medium focus:outline-none" />
+              </div>
+            </td>
+
+            <!-- Qtd -->
+            <td class="py-1.5 px-1.5">
+              <input type="number" min="1" step="1" value="${item.qty}"
+                onchange="updateItemField('${item.id}', 'qty', parseInt(this.value) || 1)"
+                class="w-full text-center bg-rig-bg/70 border border-rig-border focus:border-amber-500 rounded px-1 py-1 text-white font-semibold focus:outline-none" />
+            </td>
+
+            <!-- OD -->
+            <td class="py-1.5 px-1.5">
+              <input type="number" step="0.001" value="${item.od.toFixed(3)}"
+                onchange="updateItemField('${item.id}', 'od', parseFloat(this.value) || 0)"
+                class="w-full text-right bg-rig-bg/70 border border-rig-border focus:border-amber-500 rounded px-1.5 py-1 text-white focus:outline-none" />
+            </td>
+
+            <!-- ID -->
+            <td class="py-1.5 px-1.5">
+              <input type="number" step="0.001" value="${item.id.toFixed(3)}"
+                onchange="updateItemField('${item.id}', 'id', parseFloat(this.value) || 0)"
+                class="w-full text-right bg-rig-bg/70 border border-rig-border focus:border-amber-500 rounded px-1.5 py-1 text-slate-300 focus:outline-none" />
+            </td>
+
+            <!-- Pescoço OD -->
+            <td class="py-1.5 px-1.5 bg-amber-500/5">
+              <input type="number" step="0.001" value="${item.fnOd.toFixed(3)}"
+                title="${fnOdWarning ? 'Atenção: Pescoço OD maior que o OD da ferramenta' : 'Diâmetro externo do pescoço de pescaria'}"
+                onchange="updateItemField('${item.id}', 'fnOd', parseFloat(this.value) || 0)"
+                class="w-full text-right bg-rig-bg/80 border ${fnOdWarning ? 'border-red-500 text-red-300' : 'border-amber-500/30 text-amber-300'} focus:border-amber-400 rounded px-1.5 py-1 font-semibold focus:outline-none" />
+            </td>
+
+            <!-- Pescoço Comprimento -->
+            <td class="py-1.5 px-1.5 bg-amber-500/5">
+              <input type="number" step="${data.fnLenUnit === 'in' ? '0.5' : '0.05'}" value="${fnLenDisplay}"
+                onchange="updateFnLen('${item.id}', parseFloat(this.value) || 0)"
+                class="w-full text-right bg-rig-bg/80 border border-amber-500/30 focus:border-amber-400 rounded px-1.5 py-1 text-amber-200 focus:outline-none" />
+            </td>
+
+            <!-- Conexões -->
+            <td class="py-1.5 px-1.5">
+              <input type="text" value="${escapeHtml(item.conn)}"
+                onchange="updateItemField('${item.id}', 'conn', this.value)"
+                class="w-full bg-transparent hover:bg-rig-bg focus:bg-rig-bg border border-transparent focus:border-amber-500 rounded px-1.5 py-1 text-slate-300 text-[11px] focus:outline-none" />
+            </td>
+
+            <!-- Comp Unitário -->
+            <td class="py-1.5 px-1.5">
+              <input type="number" step="0.01" value="${item.unitLen.toFixed(2)}"
+                onchange="updateItemField('${item.id}', 'unitLen', parseFloat(this.value) || 0)"
+                class="w-full text-right bg-rig-bg/70 border border-rig-border focus:border-amber-500 rounded px-1.5 py-1 text-white focus:outline-none" />
+            </td>
+
+            <!-- Comp Total -->
+            <td class="py-1.5 px-2 text-right font-bold text-white bg-slate-900/30">
+              ${item.totalLen.toFixed(2)}
+            </td>
+
+            <!-- Acumulado da Broca -->
+            <td class="py-1.5 px-2 text-right font-semibold text-emerald-300 bg-slate-900/30">
+              ${item.topFromBit.toFixed(2)}
+            </td>
+
+            <!-- Profundidade Topo no Poço -->
+            <td class="py-1.5 px-2 text-right font-semibold ${inOpenHole ? 'text-cyan-300' : 'text-slate-400'} bg-slate-900/30">
+              ${item.topMD.toFixed(2)}
+            </td>
+
+            <!-- Ações -->
+            <td class="py-1.5 px-2 text-center no-print" onclick="event.stopPropagation()">
+              <div class="inline-flex items-center gap-1">
+                <button onclick="moveItem(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} title="Mover para baixo (direção à broca)"
+                  class="p-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-300">↓</button>
+                <button onclick="moveItem(${idx}, 1)" ${idx === data.computedItems.length - 1 ? 'disabled' : ''} title="Mover para cima (direção à superfície)"
+                  class="p-1 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 text-slate-300">↑</button>
+                <button onclick="duplicateItem('${item.id}')" title="Duplicar linha"
+                  class="p-1 rounded bg-slate-800 hover:bg-cyan-900/60 text-cyan-300">⧉</button>
+                <button onclick="removeItem('${item.id}')" title="Remover linha"
+                  class="p-1 rounded bg-slate-800 hover:bg-red-900/70 text-red-400">✕</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    }
+
+    // =========================================================================
+    // 4. MANIPULAÇÃO DE ITENS DO BHA
+    // =========================================================================
+    function updateItemField(id, field, value) {
+      const idx = appState.items.findIndex(i => i.id === id);
+      if (idx !== -1) {
+        appState.items[idx][field] = value;
+        recalculateAll();
+      }
+    }
+
+    function updateFnLen(id, displayValue) {
+      const unit = document.getElementById('fn-len-unit').value;
+      const meters = unit === 'in' ? (displayValue / 39.3701) : displayValue;
+      updateItemField(id, 'fnLenM', Math.max(0, meters));
+    }
+
+    function addQuickComponent(type) {
+      const preset = QUICK_PRESETS[type] || QUICK_PRESETS.CUSTOM;
+      const newItem = { ...preset, id: uid() };
+      if (type === 'BIT') {
+        appState.items.unshift(newItem);
+      } else {
+        appState.items.push(newItem);
+      }
+      selectedItemId = newItem.id;
+      recalculateAll();
+      showToast(`Adicionado: ${newItem.name}`);
+    }
+
+    function addFromCatalog(index) {
+      const preset = API_CATALOG[index];
+      if (!preset) return;
+      const newItem = {
+        id: uid(),
+        type: preset.type,
+        name: preset.name,
+        qty: preset.qty,
+        od: preset.od,
+        id: preset.id,
+        fnOd: preset.fnOd,
+        fnLenM: preset.fnLenM,
+        conn: preset.conn,
+        unitLen: preset.unitLen
+      };
+      if (preset.type === 'BIT') {
+        appState.items.unshift(newItem);
+      } else {
+        appState.items.push(newItem);
+      }
+      selectedItemId = newItem.id;
+      recalculateAll();
+      showToast(`Inserido do Catálogo API: ${newItem.name}`);
+    }
+
+    function moveItem(index, direction) {
+      const targetIndex = index + direction;
+      if (targetIndex < 0 || targetIndex >= appState.items.length) return;
+      const temp = appState.items[index];
+      appState.items[index] = appState.items[targetIndex];
+      appState.items[targetIndex] = temp;
+      recalculateAll();
+    }
+
+    function duplicateItem(id) {
+      const idx = appState.items.findIndex(i => i.id === id);
+      if (idx === -1) return;
+      const copy = { ...appState.items[idx], id: uid() };
+      appState.items.splice(idx + 1, 0, copy);
+      selectedItemId = copy.id;
+      recalculateAll();
+      showToast('Linha duplicada');
+    }
+
+    function removeItem(id) {
+      appState.items = appState.items.filter(i => i.id !== id);
+      if (selectedItemId === id) selectedItemId = null;
+      recalculateAll();
+    }
+
+    function selectItem(id) {
+      selectedItemId = id;
+      const data = computeMetrics();
+      renderTable(data);
+      renderSVG(data);
+      const item = data.computedItems.find(i => i.id === id);
+      if (item) {
+        updateInspector(item, data.fnLenUnit);
+      }
+    }
+
+    function updateInspector(item, fnUnit) {
+      const fnLenStr = fnUnit === 'in'
+        ? `${(item.fnLenM * 39.3701).toFixed(1)}"`
+        : `${item.fnLenM.toFixed(2)}m`;
+      document.getElementById('inspector-content').innerHTML = `
+        <div class="text-white font-sans font-bold truncate">#${item.index} ${escapeHtml(item.name)} (${item.qty}x)</div>
+        <div class="grid grid-cols-2 gap-x-2 mt-1 text-[11px] text-slate-300">
+          <div>OD: <span class="text-white">${item.od.toFixed(3)}"</span> | ID: <span class="text-white">${item.id.toFixed(3)}"</span></div>
+          <div>Pesc: <span class="text-amber-400">${item.fnOd.toFixed(3)}" × ${fnLenStr}</span></div>
+          <div>Comp: <span class="text-emerald-300">${item.totalLen.toFixed(2)}m</span></div>
+          <div>Topo MD: <span class="text-cyan-300">${item.topMD.toFixed(2)}m</span></div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 5. DIAGRAMA ESQUEMÁTICO DINÂMICO (SVG)
+    // =========================================================================
+    function renderSVG(data) {
+      const svg = document.getElementById('bha-svg');
+      const items = data.computedItems;
+
+      if (!items.length) {
+        svg.innerHTML = `<text x="160" y="280" text-anchor="middle" fill="#64748b" font-size="12" font-family="Inter">Sem componentes para desenhar</text>`;
+        return;
+      }
+
+      const W = 320;
+      const H = 560;
+      const padTop = 36;
+      const padBottom = 38;
+      const drawH = H - padTop - padBottom;
+      const centerX = 145;
+
+      // Escala de largura proporcional ao OD máximo
+      const maxOd = Math.max(...items.map(i => Math.max(i.od, i.fnOd)), 10);
+      const maxBodyPx = 92;
+      const odScale = (od) => Math.max(16, (od / maxOd) * maxBodyPx);
+
+      // Altura visual comprimida suavemente (raiz quadrada) para peças curtas como broca/sub continuarem visíveis
+      const weights = items.map(i => Math.max(0.45, Math.sqrt(i.totalLen)));
+      const totalWeight = weights.reduce((a, b) => a + b, 0);
+
+      let currentY = H - padBottom; // Começa de baixo (Broca) para cima (Topo)
+      let elementsHtml = '';
+
+      // Linha de centro do poço
+      elementsHtml += `<line x1="${centerX}" y1="${padTop - 12}" x2="${centerX}" y2="${H - padBottom + 14}" stroke="#1e293b" stroke-width="1" stroke-dasharray="4 4" />`;
+
+      // Tubo de perfuração (Drill Pipe) simbólico no topo
+      const dpWidth = odScale(5.0);
+      elementsHtml += `
+        <rect x="${centerX - dpWidth / 2}" y="8" width="${dpWidth}" height="${padTop - 8}" fill="#1e293b" stroke="#475569" stroke-width="1" />
+        <text x="${centerX + dpWidth / 2 + 8}" y="22" fill="#94a3b8" font-size="9" font-family="JetBrains Mono">DP • ${data.topBhaMD.toFixed(1)}m</text>
+      `;
+
+      items.forEach((item, idx) => {
+        const segH = (weights[idx] / totalWeight) * drawH;
+        const yTop = currentY - segH;
+        const yBot = currentY;
+        const isSelected = item.id === selectedItemId;
+
+        const bodyW = odScale(item.od);
+        const fnW = odScale(item.fnOd || item.od);
+        const idW = Math.max(4, (item.id / maxOd) * maxBodyPx);
+
+        // Proporção visual do pescoço de pescaria no topo do componente
+        const fnRatio = item.totalLen > 0 ? Math.min(0.45, Math.max(0.14, (item.fnLenM * item.qty) / item.totalLen)) : 0.2;
+        const fnH = Math.max(4, segH * fnRatio);
+        const mainH = Math.max(2, segH - fnH);
+
+        // Cor base do corpo
+        let bodyFill = '#475569';
+        if (item.type === 'STAB' || item.type === 'REAMER') bodyFill = '#0891b2';
+        else if (item.type === 'MOTOR') bodyFill = '#7e22ce';
+        else if (item.type === 'MWD') bodyFill = '#1d4ed8';
+        else if (item.type === 'JAR') bodyFill = '#b91c1c';
+        else if (item.type === 'HWDP') bodyFill = '#047857';
+        else if (item.type === 'BIT') bodyFill = '#b45309';
+
+        const strokeCol = isSelected ? '#fbbf24' : '#0f172a';
+        const strokeW = isSelected ? 2 : 1;
+
+        let groupSvg = `<g class="cursor-pointer transition-opacity hover:opacity-90" onclick="selectItem('${item.id}')">`;
+
+        if (item.type === 'BIT') {
+          // Desenho trapezoidal de Broca na base
+          const topW = fnW;
+          const botW = bodyW;
+          groupSvg += `
+            <polygon points="${centerX - topW/2},${yTop} ${centerX + topW/2},${yTop} ${centerX + botW/2},${yBot - 4} ${centerX + botW*0.35},${yBot} ${centerX - botW*0.35},${yBot} ${centerX - botW/2},${yBot - 4}"
+              fill="#d97706" stroke="${strokeCol}" stroke-width="${strokeW}" />
+          `;
+        } else if (item.type === 'STAB' || item.type === 'REAMER') {
+          // Corpo + Aletas de Estabilizador + Pescoço de Pescaria no topo
+          const coreW = fnW;
+          const bladeW = bodyW;
+          const bladeH = mainH * 0.65;
+          const bladeY = yTop + fnH + (mainH - bladeH) / 2;
+          // Corpo central
+          groupSvg += `<rect x="${centerX - coreW/2}" y="${yTop + fnH}" width="${coreW}" height="${mainH}" fill="#334155" stroke="${strokeCol}" stroke-width="${strokeW}" />`;
+          // Lâminas do estabilizador
+          groupSvg += `<rect x="${centerX - bladeW/2}" y="${bladeY}" width="${bladeW}" height="${bladeH}" rx="2" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="${strokeW}" />`;
+          // Pescoço de pescaria
+          groupSvg += `<rect x="${centerX - fnW/2}" y="${yTop}" width="${fnW}" height="${fnH}" fill="#f59e0b" stroke="${strokeCol}" stroke-width="${strokeW}" />`;
+        } else {
+          // Corpo principal
+          groupSvg += `<rect x="${centerX - bodyW/2}" y="${yTop + fnH}" width="${bodyW}" height="${mainH}" fill="${bodyFill}" stroke="${strokeCol}" stroke-width="${strokeW}" />`;
+          // Pescoço de Pescaria (Fishing Neck) destacado em âmbar no topo
+          groupSvg += `<rect x="${centerX - fnW/2}" y="${yTop}" width="${fnW}" height="${fnH}" fill="#f59e0b" stroke="${strokeCol}" stroke-width="${strokeW}" />`;
+        }
+
+        // Canal interno (ID) tracejado sutil
+        groupSvg += `<rect x="${centerX - idW/2}" y="${yTop + 1}" width="${idW}" height="${Math.max(1, segH - 2)}" fill="#090d16" opacity="0.45" />`;
+
+        // Rótulo lateral direito (OD e Comp) se houver altura suficiente
+        if (segH >= 16) {
+          const midY = yTop + segH / 2 + 3;
+          const rightEdge = centerX + Math.max(bodyW, fnW) / 2 + 6;
+          groupSvg += `
+            <text x="${rightEdge}" y="${midY}" fill="${isSelected ? '#fbbf24' : '#cbd5e1'}" font-size="9" font-family="JetBrains Mono">
+              #${item.index} ${item.od.toFixed(2)}" (${item.totalLen.toFixed(1)}m)
+            </text>
+          `;
+        }
+
+        // Cota acumulada à esquerda nos pontos principais
+        if (segH >= 18 || idx === 0 || idx === items.length - 1) {
+          const leftEdge = centerX - Math.max(bodyW, fnW) / 2 - 6;
+          groupSvg += `
+            <text x="${leftEdge}" y="${yTop + 4}" text-anchor="end" fill="#64748b" font-size="8.5" font-family="JetBrains Mono">
+              ${item.topFromBit.toFixed(1)}m
+            </text>
+          `;
+        }
+
+        groupSvg += `</g>`;
+        elementsHtml += groupSvg;
+        currentY = yTop;
+      });
+
+      // Indicador da profundidade da broca no fundo
+      elementsHtml += `
+        <line x1="25" y1="${H - padBottom + 3}" x2="${W - 25}" y2="${H - padBottom + 3}" stroke="#f59e0b" stroke-width="1.5" />
+        <text x="${centerX}" y="${H - 16}" text-anchor="middle" fill="#fbbf24" font-size="10" font-weight="bold" font-family="JetBrains Mono">
+          FUNDO / BROCA: ${data.bitDepth.toFixed(2)} m MD
+        </text>
+      `;
+
+      // Linha da Sapata do Revestimento se estiver dentro do intervalo do BHA
+      if (data.shoeDepth >= data.topBhaMD && data.shoeDepth <= data.bitDepth && data.totalLen > 0) {
+        const fracFromBit = (data.bitDepth - data.shoeDepth) / data.totalLen;
+        const shoeY = (H - padBottom) - (fracFromBit * drawH);
+        elementsHtml += `
+          <line x1="15" y1="${shoeY}" x2="${W - 15}" y2="${shoeY}" stroke="#06b6d4" stroke-width="1.5" stroke-dasharray="5 3" />
+          <rect x="18" y="${shoeY - 12}" width="102" height="11" rx="2" fill="#083344" />
+          <text x="22" y="${shoeY - 4}" fill="#22d3ee" font-size="8" font-weight="bold" font-family="JetBrains Mono">
+            SAPATA ${data.shoeDepth.toFixed(1)}m
+          </text>
+        `;
+      }
+
+      svg.innerHTML = elementsHtml;
+    }
+
+    // =========================================================================
+    // 6. CATÁLOGO API MODAL
+    // =========================================================================
+    function openCatalog() {
+      document.getElementById('catalog-modal').classList.remove('hidden');
+      filterCatalog('ALL');
+    }
+
+    function closeCatalog() {
+      document.getElementById('catalog-modal').classList.add('hidden');
+    }
+
+    function filterCatalog(cat) {
+      document.querySelectorAll('.cat-filter-btn').forEach(btn => {
+        if (btn.dataset.cat === cat) {
+          btn.className = 'cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-slate-950';
+        } else {
+          btn.className = 'cat-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 text-slate-300 hover:bg-slate-700';
+        }
+      });
+
+      const listEl = document.getElementById('catalog-list');
+      const filtered = API_CATALOG.map((item, idx) => ({ ...item, origIdx: idx }))
+        .filter(item => cat === 'ALL' || item.category === cat);
+
+      listEl.innerHTML = filtered.map(item => `
+        <div onclick="addFromCatalog(${item.origIdx})"
+          class="p-3 rounded-xl bg-rig-card hover:bg-slate-800 border border-rig-border hover:border-amber-500/60 cursor-pointer transition flex items-center justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded border ${getTypeBadge(item.type)}">${item.type}</span>
+              <span class="text-sm font-semibold text-white">${escapeHtml(item.name)}</span>
+            </div>
+            <div class="mt-1.5 text-xs font-mono text-slate-400 flex flex-wrap gap-x-3 gap-y-1">
+              <span>OD: <strong class="text-slate-200">${item.od.toFixed(3)}"</strong></span>
+              <span>ID: <strong class="text-slate-200">${item.id.toFixed(3)}"</strong></span>
+              <span>Pesc. OD: <strong class="text-amber-400">${item.fnOd.toFixed(3)}"</strong></span>
+              <span>Comp: <strong class="text-emerald-300">${item.qty}×${item.unitLen.toFixed(2)}m</strong></span>
+            </div>
+            <div class="mt-0.5 text-[11px] font-mono text-slate-500">${escapeHtml(item.conn)}</div>
+          </div>
+          <span class="px-2.5 py-1.5 rounded-lg bg-amber-500/15 text-amber-400 font-bold text-xs shrink-0">+ Inserir</span>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 7. EXPORTAÇÃO (CSV, JSON), IMPORTAÇÃO, LIMPEZA & TOAST
+    // =========================================================================
+    function exportCSV() {
+      const data = computeMetrics();
+      const headers = [
+        'Item', 'Tipo', 'Descricao', 'Qtd', 'OD_pol', 'ID_pol',
+        'Pescoco_OD_pol', 'Pescoco_Comp_m', 'Conexoes', 'Comp_Unit_m',
+        'Comp_Total_m', 'Acumulado_Broca_m', 'Prof_Topo_MD_m'
+      ];
+
+      const rows = data.computedItems.map(i => [
+        i.index,
+        i.type,
+        `"${i.name.replace(/"/g, '""')}"`,
+        i.qty,
+        i.od.toFixed(3),
+        i.id.toFixed(3),
+        i.fnOd.toFixed(3),
+        i.fnLenM.toFixed(2),
+        `"${i.conn.replace(/"/g, '""')}"`,
+        i.unitLen.toFixed(2),
+        i.totalLen.toFixed(2),
+        i.topFromBit.toFixed(2),
+        i.topMD.toFixed(2)
+      ]);
+
+      const metaHeader = [
+        `# TALLY DE BHA - ${appState.meta.well} | Sonda: ${appState.meta.rig} | Fase: ${appState.meta.phase} | Data: ${appState.meta.date}`,
+        `# Comp Total: ${data.totalLen.toFixed(2)} m | Peso Flutuado: ${data.buoyKlb.toFixed(1)} klb (${data.buoyTon.toFixed(1)} t) | Vol Int: ${data.totalIntBbl.toFixed(2)} bbl | Desloc: ${data.totalDispBbl.toFixed(2)} bbl`,
+        ''
+      ];
+
+      const csvContent = metaHeader.join('\n') + '\n' + headers.join(';') + '\n' + rows.map(r => r.join(';')).join('\n');
+      const blob = new Blob(['\uFEFF' + csvContent], { type: 'text/csv;charset=utf-8;' });
+      downloadBlob(blob, `Tally_BHA_${(appState.meta.well || 'Poco').replace(/\s+/g, '_')}.csv`);
+      showToast('Relatório CSV exportado com sucesso');
+    }
+
+    function exportJSON() {
+      const blob = new Blob([JSON.stringify(appState, null, 2)], { type: 'application/json' });
+      downloadBlob(blob, `Backup_BHA_${(appState.meta.well || 'Poco').replace(/\s+/g, '_')}.json`);
+      showToast('Backup JSON salvo');
+    }
+
+    function importJSON(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed && Array.isArray(parsed.items)) {
+            appState = parsed;
+            syncUIFromState();
+            recalculateAll();
+            showToast('Backup BHA carregado com sucesso');
+          } else {
+            showToast('Arquivo JSON inválido', true);
+          }
+        } catch (err) {
+          showToast('Erro ao ler arquivo JSON', true);
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function confirmClearBHA() {
+      const modal = document.getElementById('confirm-modal');
+      document.getElementById('confirm-title').textContent = 'Limpar Tally Atual?';
+      document.getElementById('confirm-desc').textContent = 'Todos os componentes da tabela atual serão removidos para iniciar um novo BHA em branco.';
+      modal.classList.remove('hidden');
+
+      document.getElementById('confirm-cancel').onclick = () => modal.classList.add('hidden');
+      document.getElementById('confirm-ok').onclick = () => {
+        appState.items = [];
+        selectedItemId = null;
+        recalculateAll();
+        modal.classList.add('hidden');
+        showToast('Tabela de BHA limpa');
+      };
+    }
+
+    let toastTimeout = null;
+    function showToast(msg, isError = false) {
+      const toast = document.getElementById('toast');
+      const msgEl = document.getElementById('toast-msg');
+      const iconEl = document.getElementById('toast-icon');
+      msgEl.textContent = msg;
+      iconEl.className = isError ? 'text-red-400 font-bold' : 'text-amber-400 font-bold';
+      toast.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-4', 'opacity-0');
+      });
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('translate-y-4', 'opacity-0');
+        setTimeout(() => toast.classList.add('hidden'), 300);
+      }, 2600);
+    }
+
+    // Inicialização
+    window.addEventListener('DOMContentLoaded', () => {
+      syncUIFromState();
+      recalculateAll();
+    });
+  </script>
+</body>
+</html>
